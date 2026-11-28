@@ -16,9 +16,32 @@ from HW.Plotter.gcode import (PAPER_BOUNDS, CanvasToPaper, corner_dots_gcode,
 from HW.Plotter.send import FakeGrbl, PlotterError, send_gcode
 from HW.Plotter.simulate import render, simulate, summary
 
+import io
+from PIL import Image
+import matplotlib.pyplot as plt
+
 CANVAS_WIDTH = 700
 CANVAS_HEIGHT = 400
 CAMERA_URL = "ws://127.0.0.1:8765"
+
+
+# Download helpers
+def canvas_to_png(image_data):
+    """Canvas RGBA array -> PNG bytes on a white background."""
+    img = Image.fromarray(image_data.astype("uint8"), "RGBA")
+    bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
+    img = Image.alpha_composite(bg, img).convert("RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def figure_to_png(fig):
+    """Matplotlib figure -> PNG bytes."""
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=200, bbox_inches="tight")
+    return buf.getvalue()
+
 
 # State (equivalent to the "let" variables from JS)
 ss = st.session_state
@@ -291,6 +314,17 @@ else:
                 st.rerun()
             plot_pending = bool(ss.model_strokes)
 
+    # Only reached once the model has finished drawing (st.rerun() above stops the script otherwise)
+    if canvas_result.image_data is not None and ss.user_lines:
+        st.download_button(
+            label="Download canvas drawing (PNG)",
+            data=canvas_to_png(canvas_result.image_data),
+            file_name="drawing.png",
+            mime="image/png",
+            key="download_canvas",
+            on_click="ignore",  # requires Streamlit 1.43+; remove if you get an error
+        )
+
 
 # Plotter preview for the model's latest completed turn.
 if ss.model_strokes:
@@ -305,7 +339,32 @@ if ss.model_strokes:
     out.parent.mkdir(parents=True, exist_ok=True)
     write_gcode(gcode, out)
 
-    st.pyplot(render(sim, overlay=human))
+    fig = render(sim, overlay=human)
+    st.pyplot(fig)
+
+    dl1, dl2 = st.columns(2)
+    with dl1:
+        st.download_button(
+            label="Download plotter preview (PNG)",
+            data=figure_to_png(fig),
+            file_name="plotter_preview.png",
+            mime="image/png",
+            key="download_plotter",
+            on_click="ignore",
+            use_container_width=True,
+        )
+    with dl2:
+        st.download_button(
+            label="Download G-code",
+            data=out.read_bytes(),
+            file_name="latest.gcode",
+            mime="text/plain",
+            key="download_gcode",
+            on_click="ignore",
+            use_container_width=True,
+        )
+    plt.close(fig)  # avoids a memory leak from piling up figures
+
     st.caption(summary(sim) + f" Saved to {out.relative_to(ROOT)}")
     for w in sim["warnings"]:
         st.warning(w)
