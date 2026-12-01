@@ -3,7 +3,7 @@ import ssl
 from email.message import EmailMessage
 
 GMAIL_USER = "penpalbooth@gmail.com"
-GMAIL_APP_PASSWORD = "placeholder"  # 16-letter Google app password, no spaces
+GMAIL_APP_PASSWORD = "placeholder, paste pswd here" 
 
 
 def send_image(to_addr, image_bytes, filename="my-drawing.jpg"):
