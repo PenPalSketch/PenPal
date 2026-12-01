@@ -187,7 +187,7 @@ class SketchRNN:
     #* Samples the next point of the sketch given pdf parameters
     #*
     #* @param pdf result from get_pdf() call (a StrokePDF)
-    #*
+    #*Sample
     #* @returns [dx, dy, penDown, penUp, penEnd]
  
     def sample(self, pdf: StrokePDF) -> list[float]:
@@ -211,7 +211,6 @@ class SketchRNN:
             penstate[1],
             penstate[2]
         ]
-
         return stroke
 
     #* Simplifies line using RDP algorithm

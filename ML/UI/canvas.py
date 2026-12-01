@@ -20,9 +20,14 @@ import io
 from PIL import Image
 import matplotlib.pyplot as plt
 
+import re
+from compose import compose_showcase
+from mailer import send_image
+
 CANVAS_WIDTH = 700
 CANVAS_HEIGHT = 400
 CAMERA_URL = "ws://127.0.0.1:8765"
+
 
 
 # Download helpers
@@ -109,6 +114,9 @@ def connect_camera():
     except (OSError, TimeoutError, WebSocketException):
         st.error("Could not connect. Start the camera server with python CV/server.py.")
 
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+drawing_png = None  # PNG bytes of the finished drawing, filled in below
 
 # Layout (UI and DOM elements)
 st.title("Pen Pal Canvas")
@@ -316,6 +324,7 @@ else:
 
     # Only reached once the model has finished drawing (st.rerun() above stops the script otherwise)
     if canvas_result.image_data is not None and ss.user_lines:
+        '''
         st.download_button(
             label="Download canvas drawing (PNG)",
             data=canvas_to_png(canvas_result.image_data),
@@ -324,6 +333,9 @@ else:
             key="download_canvas",
             on_click="ignore",  # requires Streamlit 1.43+; remove if you get an error
         )
+        '''
+        drawing_png = canvas_to_png(canvas_result.image_data)
+        download_png = canvas_to_png(canvas_result.image_data)
 
 
 # Plotter preview for the model's latest completed turn.
@@ -342,11 +354,14 @@ if ss.model_strokes:
     fig = render(sim, overlay=human)
     st.pyplot(fig)
 
+    preview_png = figure_to_png(fig)
+    drawing_png = preview_png  # in camera mode, the preview is the finished drawing
+
     dl1, dl2 = st.columns(2)
     with dl1:
         st.download_button(
             label="Download plotter preview (PNG)",
-            data=figure_to_png(fig),
+            data=preview_png,
             file_name="plotter_preview.png",
             mime="image/png",
             key="download_plotter",
@@ -381,6 +396,31 @@ if ss.model_strokes:
         except PlotterError as e:
             st.error(str(e))
 
+    # Showcase: download + email (only after the run has finished and there is a drawing)
+    if download_png:
+        st.divider()
+        st.subheader("Take your drawing home")
 
-if source == "Camera" and "camera_socket" in ss:
-    poll_camera()
+        st.download_button(
+            label="Download finished drawing (PNG)",
+            data=download_png,
+            file_name="drawing.png",
+            mime="image/png",
+            key="download_final",
+            on_click="ignore",
+        )
+
+        email = st.text_input("Email address", key="visitor_email", placeholder="you@example.com").strip()
+        if st.button("Email me my drawing"):
+            if not EMAIL_RE.match(email):
+                st.error("Please enter a valid email address.")
+            else:
+                try:
+                    with st.spinner("Sending..."):
+                        send_image(email, compose_showcase(download_png))
+                    st.success(f"Sent to {email}. If it doesn't show up, check spam.")
+                except Exception as e:
+                    st.error(f"Could not send the email: {e}")
+
+    if source == "Camera" and "camera_socket" in ss:
+        poll_camera()
