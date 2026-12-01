@@ -19,8 +19,10 @@ PEN_DOWN, PEN_UP, PEN_END = 0, 1, 2
 ss = st.session_state
 
 # same as js's initModel()
-def load_model():
-    model = SketchRNN("url")
+# cached per model name, so switching back to a model is instant
+@st.cache_resource(show_spinner="Loading model...")
+def load_model(model_name):
+    model = SketchRNN(model_name)
     model.initialize()
     model.setPixelFactor(5.0)   # bigger -> larger drawings
     return model

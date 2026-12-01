@@ -6,11 +6,13 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import requests
 import streamlit as st
 from streamlit_drawable_canvas import st_canvas
 from websockets.exceptions import ConnectionClosed, WebSocketException
 from websockets.sync.client import connect
 from interactive_predict import draw, initRNNStateFromStrokes, load_model
+from ML.model import MODELS
 from HW.Plotter.gcode import (PAPER_BOUNDS, CanvasToPaper, corner_dots_gcode,
                               strokes_to_gcode, write_gcode)
 from HW.Plotter.send import FakeGrbl, PlotterError, send_gcode
@@ -24,6 +26,7 @@ CAMERA_URL = "ws://127.0.0.1:8765"
 ss = st.session_state
 ss.setdefault("canvas_key", 0)                    # increase to get a fresh, empty canvas
 ss.setdefault("temperature", 0.25)
+ss.setdefault("model_name", "cat")                 # what the model draws, one of MODELS
 ss.setdefault("all_raw_lines", [])                 # contains lines in form of lists of points: list([x, y]), !! not deltas
 ss.setdefault("strokes", [])                       # contains all the strokes [dx, dy, p1, p2, p3]]
 ss.setdefault("object_count", 0)                   # canvas objs already converted to strokes
@@ -105,6 +108,13 @@ with col1:
                 st.rerun()
     st.button("Clear", on_click=restart, use_container_width=True)
 with col2:
+    # a new model can't continue another model's drawing, so start over
+    st.selectbox(
+        "Model",
+        MODELS,
+        format_func=lambda name: name.replace("_", " ").capitalize(),
+        key="model_name",
+        on_change=restart)
     st.slider(
         "Temperature",
         min_value=0.0,
@@ -154,10 +164,12 @@ with st.expander("Plotter calibration"):
             except PlotterError as error:
                 st.error(str(error))
 
-# load model once when streamlit program starts:
-if "model" not in ss:
-    ss.model = load_model()
-    ss.model_state = ss.model.zeroState()
+# load the chosen model (downloaded from Google the first time, then cached)
+try:
+    ss.model = load_model(ss.model_name)
+except requests.RequestException:
+    st.error(f"Could not download the {ss.model_name} model. Check the internet connection or pick another model.")
+    st.stop()
 
 
 # equivalent to mouseDragged

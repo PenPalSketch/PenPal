@@ -9,8 +9,39 @@ import tensorflow as tf
 from typing import TypedDict, Optional
 from pathlib import Path
 import numpy as np
+import requests
 import math
 import json
+
+#* Models the user can pick from. Google hosts ~130 of these, see
+#* https://storage.googleapis.com/quickdraw-models/sketchRNN/models/
+MODELS = ["cat", "owl", "pig", "rabbit", "butterfly",
+          "flower", "bicycle", "truck", "castle", "face"]
+
+MODEL_URL = "https://storage.googleapis.com/quickdraw-models/sketchRNN/models/{}.gen.json"
+MODEL_CACHE = Path(__file__).resolve().parent / "model_cache"   # downloaded models
+BUNDLED_CAT = Path(__file__).resolve().parent / "cat.txt"       # same file as cat.gen.json, for offline use
+
+#* Returns the model JSON for `name`, downloading it from Google the first time
+def fetch_model_json(name: str):
+    path = MODEL_CACHE / f"{name}.gen.json"
+    if not path.exists():
+        try:
+            response = requests.get(MODEL_URL.format(name), timeout=30)
+            response.raise_for_status()
+        except requests.RequestException:
+            if name != "cat":
+                raise
+            path = BUNDLED_CAT
+        else:
+            # write to a temp file first so an interrupted download never leaves a broken cache
+            MODEL_CACHE.mkdir(exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(response.content)
+            tmp.replace(path)
+
+    with open(path, "r") as f:
+        return json.load(f)
 
 class SketchRNNInfo(TypedDict):
     max_seq_len: int
@@ -62,7 +93,7 @@ class LSTMState(TypedDict):
 #* Implementation of decoder model in https://arxiv.org/abs/1704.03477
 
 class SketchRNN:
-    checkpoint_url: str
+    model_name: str
     initialized: bool
     forget_bias: tf.Tensor
 
@@ -88,9 +119,9 @@ class SketchRNN:
 
     #* `SketchRNN` constructor.
     #*
-    #* @param checkpointURL Path to the checkpoint directory.
-    def __init__(self, checkpoint_url: str):
-        self.checkpoint_url = checkpoint_url
+    #* @param model_name what the model draws, one of MODELS (default "cat").
+    def __init__(self, model_name: str = "cat"):
+        self.model_name = model_name
         self.initialized = False
 
     def is_initialized(self):
@@ -172,9 +203,7 @@ class SketchRNN:
     def initialize(self):
         self.dispose()
 
-        model_dir = Path(__file__).resolve().parent
-        with open(model_dir / "cat.txt", "r") as f:
-            vars = json.load(f)
+        vars = fetch_model_json(self.model_name)
 
         self.instantiate_from_json(
             vars[0],

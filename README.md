@@ -17,6 +17,8 @@ streamlit run ML/UI/canvas.py
 
 Select **Draw in Streamlit** for mouse input, or follow the [camera setup](CV/README.md) to connect the camera directly from Streamlit.
 
+Pick what the model draws from the **Model** dropdown. Each model downloads from Google the first time it is used and is cached in `ML/model_cache/`. The list is `MODELS` at the top of `ML/model.py`.
+
 ## Twenty-turn model self-play demo
 
 From the repository root, run:

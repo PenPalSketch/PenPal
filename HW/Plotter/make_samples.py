@@ -99,7 +99,7 @@ def model_cats(temperature=0.2, seed=0, cols=3, rows=2, margin=15):
     from ML.model import SketchRNN
 
     random.seed(seed)
-    model = SketchRNN("url")
+    model = SketchRNN("cat")
     model.initialize()
     model.setPixelFactor(5.0)           # same as the app
 

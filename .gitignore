@@ -2,3 +2,4 @@
 __pycache__/
 HW/Plotter/output/
 ML/output/
+ML/model_cache/
